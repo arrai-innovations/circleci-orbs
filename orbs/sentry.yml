@@ -38,8 +38,10 @@ commands:
             - run:
                   name: Install Sentry CLI
                   command: |
-                      if ! [ -x "$(command -v sentry-cli)" ]; then
-                          curl -sL https://sentry.io/get-cli/ | bash
+                      if ! [ -x "$(command -v sentry)" ]; then
+                          export SENTRY_INSTALL_DIR="${SENTRY_INSTALL_DIR:-$HOME/.local/bin}"
+                          curl -fsSL https://cli.sentry.dev/install | bash -s -- --no-modify-path --no-completions --no-agent-skills
+                          echo "export PATH=\"${SENTRY_INSTALL_DIR}:\$PATH\"" >> "$BASH_ENV"
                       fi
     create_release:
         description: "Create a Sentry release and associate commits."
@@ -53,13 +55,13 @@ commands:
                       export SENTRY_ORG="<<parameters.sentry_org>>"
                       export SENTRY_PROJECT="<<parameters.sentry_project>>"
                       export SENTRY_RELEASE="<<parameters.sentry_project>>-<<parameters.sentry_release>>"
-                      sentry-cli releases new ${SENTRY_RELEASE}
+                      sentry release create "${SENTRY_ORG}/${SENTRY_RELEASE}" --project "${SENTRY_PROJECT}"
                       if [ "<<parameters.sentry_commit_integration>>" = "local" ]; then
-                          sentry-cli releases set-commits ${SENTRY_RELEASE} --local --initial-depth 9223372036854775807
+                          sentry release set-commits "${SENTRY_ORG}/${SENTRY_RELEASE}" --local --initial-depth 2147483647
                       else
-                          sentry-cli releases set-commits ${SENTRY_RELEASE} --auto
+                          sentry release set-commits "${SENTRY_ORG}/${SENTRY_RELEASE}" --auto
                       fi
-                      sentry-cli releases finalize ${SENTRY_RELEASE}
+                      sentry release finalize "${SENTRY_ORG}/${SENTRY_RELEASE}"
     deploy_release:
         description: "Notify Sentry of a deployment."
         parameters:
@@ -69,10 +71,11 @@ commands:
             - run:
                   name: Notify Sentry of Deployment
                   command: |
-                      sentry-cli deploys new -o "<<parameters.sentry_org>>"                                  \
-                                             -r "<<parameters.sentry_project>>-<<parameters.sentry_release>>" \
-                                             -u "<<parameters.deployment_url>>"                               \
-                                             -e "<<parameters.deployment_environment>>"
+                      export SENTRY_ORG="<<parameters.sentry_org>>"
+                      export SENTRY_PROJECT="<<parameters.sentry_project>>"
+                      export SENTRY_RELEASE="<<parameters.sentry_project>>-<<parameters.sentry_release>>"
+                      sentry release deploy "${SENTRY_ORG}/${SENTRY_RELEASE}" "<<parameters.deployment_environment>>" \
+                          --url "<<parameters.deployment_url>>"
 jobs:
     create_release:
         description: "Create a Sentry release."
